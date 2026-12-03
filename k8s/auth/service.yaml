@@ -1,0 +1,14 @@
+# Service ClusterIP: DNS interno http://auth-service:8000 (balancea entre las réplicas listas)
+apiVersion: v1
+kind: Service
+metadata:
+  name: auth-service
+  namespace: floreria
+  labels: {app: auth-service}
+spec:
+  type: ClusterIP
+  selector: {app: auth-service}
+  ports:
+    - name: http
+      port: 8000
+      targetPort: http

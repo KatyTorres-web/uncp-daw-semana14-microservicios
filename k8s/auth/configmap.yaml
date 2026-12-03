@@ -1,0 +1,17 @@
+# Configuración NO sensible del auth-service (se inyecta sin reconstruir la imagen)
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: auth-config
+  namespace: floreria
+data:
+  DJANGO_ALLOWED_HOSTS: "localhost,127.0.0.1,auth-service,floreria.local"
+  DB_ENGINE: "postgresql"
+  DB_HOST: "auth-db"
+  DB_PORT: "5432"
+  DB_NAME: "auth_db"
+  DB_USER: "auth_user"
+  JWT_ISSUER: "auth-service"
+  JWT_AUDIENCE: "floreria"
+  LOG_LEVEL: "INFO"
+
