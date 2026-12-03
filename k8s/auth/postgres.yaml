@@ -1,0 +1,68 @@
+# Base de datos PROPIA del auth-service (database-per-service)
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: auth-db-data
+  namespace: floreria
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: auth-db
+  namespace: floreria
+  labels: {app: auth-db}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}           # una BD no admite dos pods sobre el mismo volumen
+  selector:
+    matchLabels: {app: auth-db}
+  template:
+    metadata:
+      labels: {app: auth-db}
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:15-alpine
+          ports:
+            - containerPort: 5432
+          env:
+            - name: POSTGRES_DB
+              valueFrom: {configMapKeyRef: {name: auth-config, key: DB_NAME}}
+            - name: POSTGRES_USER
+              valueFrom: {configMapKeyRef: {name: auth-config, key: DB_USER}}
+            - name: POSTGRES_PASSWORD
+              valueFrom: {secretKeyRef: {name: auth-secrets, key: DB_PASSWORD}}
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+          readinessProbe:
+            exec:
+              command: ["sh", "-c", "pg_isready -U $POSTGRES_USER -d $POSTGRES_DB"]
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {cpu: 500m, memory: 256Mi}
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: auth-db-data
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: auth-db
+  namespace: floreria
+spec:
+  type: ClusterIP                      # solo accesible dentro del clúster
+  selector: {app: auth-db}
+  ports:
+    - port: 5432
+      targetPort: 5432

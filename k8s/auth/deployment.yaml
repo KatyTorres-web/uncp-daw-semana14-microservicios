@@ -1,0 +1,75 @@
+# Deployment del auth-service: réplicas escalables, probes, rollout sin downtime y usuario no-root
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: auth-service
+  namespace: floreria
+  labels: {app: auth-service}
+spec:
+  replicas: 1          # se escala a 3 con: kubectl scale --replicas=3
+  revisionHistoryLimit: 3
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1          # crea 1 pod nuevo antes de quitar uno viejo
+      maxUnavailable: 0    # nunca baja de las réplicas deseadas -> sin downtime
+  selector:
+    matchLabels: {app: auth-service}
+  template:
+    metadata:
+      labels: {app: auth-service}
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/path: /metrics/
+        prometheus.io/port: "8000"
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+      terminationGracePeriodSeconds: 30
+      # Migraciones propias del servicio ANTES de arrancar (y datos de prueba idempotentes)
+      initContainers:
+        - name: migrate
+          image: auth-service:1.0
+          imagePullPolicy: IfNotPresent
+          command: ["sh", "-c", "python manage.py migrate --noinput && python manage.py crear_usuarios"]
+          envFrom:
+            - configMapRef: {name: auth-config}
+            - secretRef: {name: auth-secrets}
+      containers:
+        - name: auth-service
+          image: auth-service:1.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8000
+          envFrom:
+            - configMapRef: {name: auth-config}
+            - secretRef: {name: auth-secrets}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: ["ALL"]}
+          # readiness: solo recibe tráfico si su BD responde
+          readinessProbe:
+            httpGet:
+              path: /health/ready/
+              port: http
+              httpHeaders: [{name: Host, value: localhost}]
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 3
+          # liveness: si el proceso se cuelga, K8s reinicia el contenedor
+          livenessProbe:
+            httpGet:
+              path: /health/live/
+              port: http
+              httpHeaders: [{name: Host, value: localhost}]
+            initialDelaySeconds: 15
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {cpu: 500m, memory: 256Mi}
