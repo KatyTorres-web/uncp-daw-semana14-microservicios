@@ -1,0 +1,7 @@
+# Namespace aislado para todo el ecosistema de la florería
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: floreria
+  labels:
+    app.kubernetes.io/part-of: floreria

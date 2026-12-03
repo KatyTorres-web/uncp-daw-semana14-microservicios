@@ -1,0 +1,33 @@
+# Políticas de red básicas: cada base de datos SOLO acepta conexiones de su servicio.
+# (Se aplican si el CNI las soporta, p. ej. minikube start --cni=calico)
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: auth-db-solo-desde-auth
+  namespace: floreria
+spec:
+  podSelector:
+    matchLabels: {app: auth-db}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: {app: auth-service}
+      ports:
+        - {protocol: TCP, port: 5432}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: catalog-db-solo-desde-catalog
+  namespace: floreria
+spec:
+  podSelector:
+    matchLabels: {app: catalog-db}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: {app: catalog-service}
+      ports:
+        - {protocol: TCP, port: 5432}

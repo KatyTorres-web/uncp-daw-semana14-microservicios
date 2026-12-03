@@ -1,0 +1,31 @@
+# Entrada única desde fuera del clúster (requiere: minikube addons enable ingress)
+#   http://floreria.local/api/auth/...     -> auth-service
+#   http://floreria.local/api/catalog/...  -> catalog-service
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: floreria-ingress
+  namespace: floreria
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-connect-timeout: "5"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "30"
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: floreria.local
+      http:
+        paths:
+          - path: /api/auth
+            pathType: Prefix
+            backend:
+              service:
+                name: auth-service
+                port:
+                  number: 8000
+          - path: /api/catalog
+            pathType: Prefix
+            backend:
+              service:
+                name: catalog-service
+                port:
+                  number: 8000

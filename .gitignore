@@ -1,0 +1,12 @@
+# Python / Django
+venv/
+.venv/
+__pycache__/
+*.pyc
+db.sqlite3
+staticfiles/
+# Secretos (NUNCA al repositorio)
+.env
+k8s/secrets.yaml
+# Editor
+.vscode/

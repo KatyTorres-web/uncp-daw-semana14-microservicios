@@ -1,0 +1,101 @@
+# Ecosistema de microservicios de la Florería (entorno de DESARROLLO)
+#   auth-service    -> emite JWT            (http://127.0.0.1:8001)
+#   catalog-service -> catálogo, valida JWT (http://127.0.0.1:8002)
+# Cada servicio tiene su PROPIA base de datos PostgreSQL (database-per-service).
+# Credenciales: archivo .env (copiar desde .env.example). Nada escrito aquí.
+
+x-db-healthcheck: &db-healthcheck
+  interval: 5s
+  timeout: 5s
+  retries: 10
+
+services:
+  # ------------------------------------------------------------------ Bases de datos
+  auth-db:
+    image: postgres:15-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${AUTH_DB_NAME}
+      POSTGRES_USER: ${AUTH_DB_USER}
+      POSTGRES_PASSWORD: ${AUTH_DB_PASSWORD}
+    volumes:
+      - auth_db_data:/var/lib/postgresql/data
+    networks: [auth-net]                 # solo la ve auth-service
+    healthcheck:
+      <<: *db-healthcheck
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+
+  catalog-db:
+    image: postgres:15-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${CATALOG_DB_NAME}
+      POSTGRES_USER: ${CATALOG_DB_USER}
+      POSTGRES_PASSWORD: ${CATALOG_DB_PASSWORD}
+    volumes:
+      - catalog_db_data:/var/lib/postgresql/data
+    networks: [catalog-net]              # solo la ve catalog-service
+    healthcheck:
+      <<: *db-healthcheck
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+
+  # ------------------------------------------------------------------ Microservicios
+  auth-service:
+    build: ./auth-service
+    image: auth-service:1.0
+    restart: unless-stopped
+    environment:                         # variables segregadas: solo las de auth
+      DJANGO_SECRET_KEY: ${AUTH_DJANGO_SECRET_KEY}
+      DJANGO_ALLOWED_HOSTS: localhost,127.0.0.1,auth-service
+      DB_ENGINE: postgresql
+      DB_HOST: auth-db
+      DB_NAME: ${AUTH_DB_NAME}
+      DB_USER: ${AUTH_DB_USER}
+      DB_PASSWORD: ${AUTH_DB_PASSWORD}
+      JWT_SIGNING_KEY: ${JWT_SIGNING_KEY}
+      JWT_ISSUER: ${JWT_ISSUER}
+      JWT_AUDIENCE: ${JWT_AUDIENCE}
+      DEMO_PASSWORD: ${DEMO_PASSWORD}
+    # migraciones propias + usuarios de prueba, luego gunicorn
+    command: sh -c "python manage.py migrate --noinput && python manage.py crear_usuarios && exec gunicorn auth_service.wsgi:application --bind 0.0.0.0:8000 --workers 2 --graceful-timeout 20 --access-logfile -"
+    ports: ["8001:8000"]
+    depends_on:
+      auth-db: {condition: service_healthy}
+    networks: [auth-net, services-net]
+
+  catalog-service:
+    build: ./catalog-service
+    image: catalog-service:1.0
+    restart: unless-stopped
+    environment:                         # variables segregadas: solo las de catalog
+      DJANGO_SECRET_KEY: ${CATALOG_DJANGO_SECRET_KEY}
+      DJANGO_ALLOWED_HOSTS: localhost,127.0.0.1,catalog-service
+      DB_ENGINE: postgresql
+      DB_HOST: catalog-db
+      DB_NAME: ${CATALOG_DB_NAME}
+      DB_USER: ${CATALOG_DB_USER}
+      DB_PASSWORD: ${CATALOG_DB_PASSWORD}
+      JWT_SIGNING_KEY: ${JWT_SIGNING_KEY}
+      JWT_ISSUER: ${JWT_ISSUER}
+      JWT_AUDIENCE: ${JWT_AUDIENCE}
+      AUTH_SERVICE_URL: http://auth-service:8000
+      AUTH_TIMEOUT_CONNECT: "2"
+      AUTH_TIMEOUT_READ: "3"
+      AUTH_MAX_RETRIES: "3"
+    command: sh -c "python manage.py migrate --noinput && python manage.py poblar_catalogo && exec gunicorn catalog_service.wsgi:application --bind 0.0.0.0:8000 --workers 2 --graceful-timeout 20 --access-logfile -"
+    ports: ["8002:8000"]
+    depends_on:
+      catalog-db: {condition: service_healthy}
+      auth-service: {condition: service_started}
+    networks: [catalog-net, services-net]
+
+volumes:
+  auth_db_data:
+  catalog_db_data:
+
+networks:
+  auth-net:
+    internal: true        # auth-service <-> auth-db
+  catalog-net:
+    internal: true        # catalog-service <-> catalog-db
+  services-net:           # auth-service <-> catalog-service (y acceso desde el host)
