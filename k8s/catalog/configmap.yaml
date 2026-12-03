@@ -1,0 +1,21 @@
+# Configuración NO sensible del catalog-service (se inyecta sin reconstruir la imagen)
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: catalog-config
+  namespace: floreria
+data:
+  DJANGO_ALLOWED_HOSTS: "localhost,127.0.0.1,catalog-service,floreria.local"
+  DB_ENGINE: "postgresql"
+  DB_HOST: "catalog-db"
+  DB_PORT: "5432"
+  DB_NAME: "catalog_db"
+  DB_USER: "catalog_user"
+  JWT_ISSUER: "auth-service"
+  JWT_AUDIENCE: "floreria"
+  LOG_LEVEL: "INFO"
+  # Comunicación inter-servicio por DNS interno del clúster
+  AUTH_SERVICE_URL: "http://auth-service:8000"
+  AUTH_TIMEOUT_CONNECT: "2"
+  AUTH_TIMEOUT_READ: "3"
+  AUTH_MAX_RETRIES: "3"

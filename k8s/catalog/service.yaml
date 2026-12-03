@@ -1,0 +1,14 @@
+# Service ClusterIP: DNS interno http://catalog-service:8000 (balancea entre las réplicas listas)
+apiVersion: v1
+kind: Service
+metadata:
+  name: catalog-service
+  namespace: floreria
+  labels: {app: catalog-service}
+spec:
+  type: ClusterIP
+  selector: {app: catalog-service}
+  ports:
+    - name: http
+      port: 8000
+      targetPort: http
